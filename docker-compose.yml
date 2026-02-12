@@ -1,0 +1,73 @@
+version: '3.8'
+
+services:
+  appium:
+    image: appium/appium:latest
+    ports:
+      - "4723:4723"
+    environment:
+      - APPIUM_HOST=0.0.0.0
+      - APPIUM_PORT=4723
+    volumes:
+      - /dev/bus/usb:/dev/bus/usb
+    networks:
+      - test-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4723/wd/hub/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  android-emulator:
+    image: budtmo/docker-android:latest
+    privileged: true
+    ports:
+      - "5554:5554"
+      - "5555:5555"
+    environment:
+      - EMULATOR_DEVICE=Nexus 5
+      - WEB_VNC=noVNC
+      - APPIUM=true
+      - APPIUM_HOST=appium
+      - APPIUM_PORT=4723
+    volumes:
+      - android-data:/data
+      - android-cache:/cache
+    networks:
+      - test-network
+    healthcheck:
+      test: ["CMD", "adb", "shell", "getprop", "init.svc.bootanim"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  test-runner:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      appium:
+        condition: service_healthy
+      android-emulator:
+        condition: service_healthy
+    environment:
+      - APPIUM_HOST=appium
+      - APPIUM_PORT=4723
+      - ANDROID_DEVICE=emulator-5554
+    volumes:
+      - .:/app
+      - ${PWD}/app:/app/app
+      - ${PWD}/reports:/app/reports
+    networks:
+      - test-network
+    working_dir: /app
+
+volumes:
+  android-data:
+  android-cache:
+
+networks:
+  test-network:
+    driver: bridge
